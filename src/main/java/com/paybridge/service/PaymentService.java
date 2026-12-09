@@ -9,30 +9,67 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import com.paybridge.gateway.PaymentGateway;
+import com.paybridge.gateway.GatewayOrderRequest;
+import com.paybridge.gateway.GatewayOrderResponse;
+
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
 
+    private final PaymentGateway paymentGateway;
     private final PaymentRepository paymentRepository;
 
-    @Transactional
+
     public PaymentResponse createPayment(CreatePaymentRequest request) {
 
+        // 1. Check supported gateway
+        if (!"RAZORPAY".equalsIgnoreCase(request.getGateway())) {
+            throw new IllegalArgumentException(
+                    "Unsupported payment gateway: " + request.getGateway()
+            );
+        }
+
+        // 2. Create local Payment entity
         Payment payment = new Payment();
 
         payment.setMerchantOrderId(request.getMerchantOrderId());
         payment.setAmountInPaise(request.getAmountInPaise());
         payment.setCurrency(request.getCurrency());
-        payment.setGateway(request.getGateway());
+        payment.setGateway("RAZORPAY");
         payment.setDescription(request.getDescription());
-
         payment.setStatus(PaymentStatus.PENDING);
 
+        // 3. Save local payment first
         Payment savedPayment = paymentRepository.save(payment);
 
-        return convertToResponse(savedPayment);
+        // 4. Create a unique Razorpay receipt (max 40 characters)
+        String receipt = "PB-" + savedPayment.getId();
 
+        // 5. Prepare Razorpay order request
+        GatewayOrderRequest gatewayRequest =
+                new GatewayOrderRequest(
+                        savedPayment.getAmountInPaise(),
+                        savedPayment.getCurrency(),
+                        receipt
+                );
+
+        // 6. Create order with Razorpay
+        GatewayOrderResponse gatewayResponse =
+                paymentGateway.createOrder(gatewayRequest);
+
+        // 7. Store Razorpay Order ID
+        savedPayment.setGatewayOrderId(
+                gatewayResponse.getGatewayOrderId()
+        );
+
+        // 8. Update local payment record
+        Payment updatedPayment = paymentRepository.save(savedPayment);
+
+        // 9. Return API response
+        return convertToResponse(updatedPayment);
     }
+
 
     @Transactional(readOnly = true)
     public  PaymentResponse getPaymentByMerchantOrderId(String merchantOrderId) {
@@ -66,6 +103,8 @@ public class PaymentService {
         response.setDescription(payment.getDescription());
 
         response.setCreatedAt(payment.getCreatedDate());
+
+        response.setGatewayOrderId(payment.getGatewayOrderId());
 
         return response;
     }

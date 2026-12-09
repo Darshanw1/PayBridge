@@ -29,6 +29,7 @@ public class Payment {
     @Column(name = "merchant_order_id", nullable = false, length = 100)
     private String merchantOrderId;
 
+
     @Column(name = "amount_in_paise", nullable = false )
     private Long amountInPaise;
 
@@ -44,6 +45,9 @@ public class Payment {
 
     @Column(name = "gateway_payment_id", length = 150)
     private String gatewayPaymentId;
+
+    @Column(name = "gateway_order_id", length = 150)
+    private String gatewayOrderId;
 
     @Column(length = 255)
     private String description;

@@ -28,4 +28,6 @@ public class PaymentResponse {
     private String description;
 
     private Instant createdAt;
+
+    private String gatewayOrderId;
 }
