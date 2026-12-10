@@ -7,6 +7,10 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 
 @Component
@@ -78,14 +82,60 @@ public class RazorpayGateway implements PaymentGateway {
         );
     }
 
+
     @Override
     public Boolean verifyPayment(
             String orderId,
             String paymentId,
             String signature) {
 
-        throw new UnsupportedOperationException(
-                "Payment verification is not implemented yet"
-        );
+        try {
+            // 1. Validate incoming values
+            if (orderId == null || orderId.isBlank()
+                    || paymentId == null || paymentId.isBlank()
+                    || signature == null || signature.isBlank()) {
+                return false;
+            }
+
+            // 2. Prepare the message
+            String message = orderId + "|" + paymentId;
+
+            // 3. Create HMAC SHA256
+            Mac mac = Mac.getInstance("HmacSHA256");
+
+            SecretKeySpec secretKey = new SecretKeySpec(
+                    keySecret.getBytes(StandardCharsets.UTF_8),
+                    "HmacSHA256"
+            );
+
+            mac.init(secretKey);
+
+            // 4. Generate expected signature
+            byte[] hash = mac.doFinal(
+                    message.getBytes(StandardCharsets.UTF_8)
+            );
+
+            // 5. Convert hash into hexadecimal
+            StringBuilder expectedSignature = new StringBuilder();
+
+            for (byte b : hash) {
+                expectedSignature.append(
+                        String.format("%02x", b & 0xff)
+                );
+            }
+
+            // 6. Compare signatures safely
+            return MessageDigest.isEqual(
+                    expectedSignature.toString()
+                            .getBytes(StandardCharsets.US_ASCII),
+                    signature.getBytes(StandardCharsets.US_ASCII)
+            );
+
+        } catch (Exception e) {
+            throw new IllegalStateException(
+                    "Payment signature verification failed", e
+            );
+        }
     }
+
 }

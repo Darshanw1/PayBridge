@@ -2,6 +2,7 @@ package com.paybridge.service;
 
 import com.paybridge.dto.CreatePaymentRequest;
 import com.paybridge.dto.PaymentResponse;
+import com.paybridge.dto.VerifyPaymentRequest;
 import com.paybridge.entity.Payment;
 import com.paybridge.entity.PaymentStatus;
 import com.paybridge.repository.PaymentRepository;
@@ -67,6 +68,34 @@ public class PaymentService {
         Payment updatedPayment = paymentRepository.save(savedPayment);
 
         // 9. Return API response
+        return convertToResponse(updatedPayment);
+    }
+
+    @Transactional
+    public PaymentResponse verifyPayment(VerifyPaymentRequest request) {
+
+        Payment payment = paymentRepository
+                .findByMerchantOrderId(request.getMerchantOrderId())
+                .orElseThrow(() -> new RuntimeException("Payment not found"));
+
+        if (!request.getRazorpayOrderId().equals(payment.getGatewayOrderId())) {
+            throw new IllegalArgumentException("Razorpay Order Id mismatch");
+        }
+
+        Boolean isValid = paymentGateway.verifyPayment(
+                request.getRazorpayOrderId(),
+                request.getRazorpayPaymentId(),
+                request.getRazorpaySignature()
+        );
+
+        if (!Boolean.TRUE.equals(isValid)) {
+            throw new IllegalArgumentException("Invalid Razorpay payment signature");
+        }
+
+        payment.setStatus(PaymentStatus.SUCCESS);
+
+        Payment updatedPayment = paymentRepository.save(payment);
+
         return convertToResponse(updatedPayment);
     }
 

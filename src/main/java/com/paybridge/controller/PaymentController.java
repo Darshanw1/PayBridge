@@ -3,6 +3,7 @@ package com.paybridge.controller;
 
 import com.paybridge.dto.CreatePaymentRequest;
 import com.paybridge.dto.PaymentResponse;
+import com.paybridge.dto.VerifyPaymentRequest;
 import com.paybridge.service.PaymentService;
 
 import jakarta.validation.Valid;
@@ -31,6 +32,18 @@ public class PaymentController {
                 .status(HttpStatus.CREATED)
                 .body(response);
     }
+
+
+    @PostMapping("/verify")
+    public ResponseEntity<PaymentResponse> verifyPayment(
+            @Valid @RequestBody VerifyPaymentRequest request) {
+
+        PaymentResponse response =
+                paymentService.verifyPayment(request);
+
+        return ResponseEntity.ok(response);
+    }
+
 
     // Get Payment API
     @GetMapping("/{merchantOrderId}")
