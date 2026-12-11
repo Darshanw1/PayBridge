@@ -1,0 +1,104 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PayBridge Checkout</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+
+<body>
+
+<h1>PayBridge</h1>
+<h2>Payment Checkout</h2>
+
+<p>Amount: 500</p>
+
+<button onclick="startPayment()">
+    Pay Rs 500
+</button>
+
+<p id="result"></p>
+
+<script>
+
+    async function startPayment() {
+
+        const merchantOrderId =
+            "PB-" + Date.now();
+
+        // Step 1: Create order in PayBridge
+        const response = await fetch("/api/payments", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                merchantOrderId: merchantOrderId,
+                amountInPaise: 50000,
+                currency: "INR",
+                gateway: "RAZORPAY",
+                description: "PayBridge Test Payment"
+            })
+        });
+
+        if (!response.ok) {
+            document.getElementById("result").innerText =
+                "Unable to create payment order";
+            return;
+        }
+
+        const payment = await response.json();
+
+        // Step 2: Configure Razorpay Checkout
+        const options = {
+            key: "rzp_test_UAJXrHBFM1xPuz",
+
+            amount: payment.amountInPaise,
+            currency: payment.currency,
+
+            name: "PayBridge",
+            description: "Test Payment",
+
+            order_id: payment.gatewayOrderId,
+
+            handler: async function (result) {
+
+                // Step 3: Verify payment with PayBridge
+                const verifyResponse = await fetch(
+                    "/api/payments/verify",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            merchantOrderId: merchantOrderId,
+                            razorpayOrderId:
+                            result.razorpay_order_id,
+                            razorpayPaymentId:
+                            result.razorpay_payment_id,
+                            razorpaySignature:
+                            result.razorpay_signature
+                        })
+                    }
+                );
+
+                const verifyData =
+                    await verifyResponse.json();
+
+                document.getElementById("result").innerText =
+                    verifyResponse.ok
+                        ? "Payment verification completed!"
+                        : "Payment verification failed!";
+            }
+        };
+
+        const checkout = new Razorpay(options);
+
+        checkout.open();
+    }
+
+</script>
+
+</body>
+</html>

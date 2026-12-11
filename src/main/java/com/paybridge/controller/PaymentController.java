@@ -4,14 +4,18 @@ package com.paybridge.controller;
 import com.paybridge.dto.CreatePaymentRequest;
 import com.paybridge.dto.PaymentResponse;
 import com.paybridge.dto.VerifyPaymentRequest;
+import com.paybridge.entity.Payment;
 import com.paybridge.service.PaymentService;
 
 import jakarta.validation.Valid;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -54,5 +58,13 @@ public class PaymentController {
                 paymentService.getPaymentByMerchantOrderId(merchantOrderId);
 
         return ResponseEntity.ok(response);
+    }
+
+    //Get all payment api
+    @GetMapping
+    public ResponseEntity<List<PaymentResponse>> getAllPayments() {
+        List<PaymentResponse> payments = paymentService.getAllPayments();
+
+        return ResponseEntity.ok(payments);
     }
 }

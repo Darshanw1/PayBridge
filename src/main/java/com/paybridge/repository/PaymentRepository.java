@@ -9,6 +9,7 @@ import java.util.Optional;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByMerchantOrderId(String merchantOrderId);
+    Optional<Payment> findByGatewayOrderId(String gatewayOrderId);
     boolean existsByMerchantOrderId(String merchantOrderId);
     List<Payment> findAllByMerchantOrderId(String merchantOrderId);
 }

@@ -14,6 +14,8 @@ import com.paybridge.gateway.PaymentGateway;
 import com.paybridge.gateway.GatewayOrderRequest;
 import com.paybridge.gateway.GatewayOrderResponse;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -109,6 +111,55 @@ public class PaymentService {
                         new RuntimeException("Payment not found"));
 
         return convertToResponse(payment);
+    }
+
+    @Transactional
+    public void processWebhookEvent(
+            String event,
+            String razorpayOrderId,
+            String razorpayPaymentId) {
+
+        // Find payment using Razorpay Order ID
+        Payment payment = paymentRepository
+                .findByGatewayOrderId(razorpayOrderId)
+                .orElseThrow(() ->
+                        new RuntimeException("Payment not found"));
+
+        // Avoid changing an already successful payment
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            return;
+        }
+
+        // Process captured payment
+        if ("payment.captured".equals(event)) {
+
+            payment.setStatus(PaymentStatus.SUCCESS);
+            payment.setGatewayPaymentId(razorpayPaymentId);
+
+        }
+
+        // Process failed payment
+        else if ("payment.failed".equals(event)) {
+
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setGatewayPaymentId(razorpayPaymentId);
+
+        }
+
+        // Ignore unsupported events
+        else {
+            return;
+        }
+
+        paymentRepository.save(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PaymentResponse> getAllPayments() {
+        return paymentRepository.findAll()
+                .stream()
+                .map(this::convertToResponse)
+                .toList();
     }
 
     private PaymentResponse convertToResponse(Payment payment) {
