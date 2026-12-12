@@ -5,7 +5,9 @@ import com.paybridge.dto.PaymentResponse;
 import com.paybridge.dto.VerifyPaymentRequest;
 import com.paybridge.entity.Payment;
 import com.paybridge.entity.PaymentStatus;
+import com.paybridge.entity.WebhookEvent;
 import com.paybridge.repository.PaymentRepository;
+import com.paybridge.repository.WebhookEventRepository;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,7 @@ public class PaymentService {
 
     private final PaymentGateway paymentGateway;
     private final PaymentRepository paymentRepository;
+    private final WebhookEventRepository webhookEventRepository;
 
 
     public PaymentResponse createPayment(CreatePaymentRequest request) {
@@ -113,46 +116,58 @@ public class PaymentService {
         return convertToResponse(payment);
     }
 
+
     @Transactional
     public void processWebhookEvent(
+            String eventId,
             String event,
             String razorpayOrderId,
             String razorpayPaymentId) {
 
-        // Find payment using Razorpay Order ID
+        // 1. Check whether this event was already processed
+        if (webhookEventRepository.existsByEventId(eventId)) {
+            System.out.println("Duplicate webhook ignored: " + eventId);
+            return;
+        }
+
+        // 2. Find corresponding payment
         Payment payment = paymentRepository
                 .findByGatewayOrderId(razorpayOrderId)
                 .orElseThrow(() ->
                         new RuntimeException("Payment not found"));
 
-        // Avoid changing an already successful payment
+        // 3. Store the unique webhook event
+        WebhookEvent webhookEvent = new WebhookEvent();
+
+        webhookEvent.setEventId(eventId);
+        webhookEvent.setEventType(event);
+
+        webhookEventRepository.save(webhookEvent);
+
+        // 4. Never downgrade a successful payment
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
             return;
         }
 
-        // Process captured payment
+        // 5. Update payment status
         if ("payment.captured".equals(event)) {
 
             payment.setStatus(PaymentStatus.SUCCESS);
             payment.setGatewayPaymentId(razorpayPaymentId);
 
-        }
-
-        // Process failed payment
-        else if ("payment.failed".equals(event)) {
+        } else if ("payment.failed".equals(event)) {
 
             payment.setStatus(PaymentStatus.FAILED);
             payment.setGatewayPaymentId(razorpayPaymentId);
 
-        }
-
-        // Ignore unsupported events
-        else {
+        } else {
             return;
         }
 
+        // 6. Save updated payment
         paymentRepository.save(payment);
     }
+
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> getAllPayments() {
